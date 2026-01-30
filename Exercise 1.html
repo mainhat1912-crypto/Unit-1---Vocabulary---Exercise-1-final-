@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Drag & Drop Vocabulary Sort</title>
+  <style>
+    :root { --gap: 12px; }
+    body{
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      margin: 0; padding: 18px;
+      background: #f6f7fb;
+      color: #111;
+    }
+    h1{ font-size: 20px; margin: 0 0 6px; }
+    p{ margin: 0 0 14px; color: #444; }
+
+    .wrap{
+      max-width: 980px;
+      margin: 0 auto;
+      display: grid;
+      gap: var(--gap);
+    }
+
+    .panel{
+      background: #fff;
+      border: 1px solid #e6e8f0;
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 4px 14px rgba(0,0,0,.05);
+    }
+
+    .bank-title{
+      display:flex; align-items:center; justify-content:space-between;
+      gap: 10px; margin-bottom: 10px;
+    }
+    .pill{
+      font-size: 12px; color:#444;
+      background:#eef1ff; border:1px solid #d7ddff;
+      padding: 4px 10px; border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .bank{
+      display:flex; flex-wrap: wrap;
+      gap: 10px;
+      min-height: 56px;
+      padding: 10px;
+      border: 2px dashed #d7dbe9;
+      border-radius: 12px;
+      background: #fafbff;
+    }
+
+    .zones{
+      display:grid;
+      gap: var(--gap);
+      grid-template-columns: 1fr;
+    }
+    @media (min-width: 760px){
+      .zones{ grid-template-columns: 1fr 1fr; }
+    }
+
+    .zone{
+      border: 2px dashed #cfd5e6;
+      border-radius: 14px;
+      background: #fff;
+      padding: 12px;
+      min-height: 140px;
+      display:flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .zone.dragover{
+      border-color: #5b7cff;
+      background: #f3f6ff;
+    }
+
+    .zone h2{
+      font-size: 16px;
+      margin: 0;
+      display:flex;
+      align-items:center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .count{
+      font-size: 12px;
+      color:#555;
+      background:#f0f2f8;
+      border:1px solid #e1e5f2;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+
+    /* word chips */
+    .word{
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      padding: 10px 12px;
+      border-radius: 999px;
+      border: 1px solid #d9def0;
+      background: #ffffff;
+      cursor: grab;
+      user-select: none;
+      font-weight: 700;
+      font-size: 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.06);
+      touch-action: none;
+      position: relative;
+    }
+    .word:active{ cursor: grabbing; }
+    .word[aria-grabbed="true"]{ opacity: .65; }
+
+    .correct{ outline: 3px solid #2ecc71; }
+    .wrong{ outline: 3px solid #ff5b5b; }
+
+    /* definition popup shown after "Check" */
+    .def{
+      display:none;
+      margin-top: 8px;
+      max-width: 360px;
+      font-weight: 600;
+      font-size: 12.5px;
+      line-height: 1.25rem;
+      color:#222;
+      background:#f6f7ff;
+      border:1px solid #d7ddff;
+      padding: 8px 10px;
+      border-radius: 12px;
+      box-shadow: 0 6px 18px rgba(0,0,0,.06);
+    }
+    .word.show-def{
+      align-items: flex-start;
+      justify-content: flex-start;
+      flex-direction: column;
+    }
+    .word.show-def .def{ display:block; }
+
+    .controls{
+      display:flex; flex-wrap: wrap;
+      gap: 10px;
+      align-items:center;
+      justify-content:flex-start;
+    }
+    button{
+      border: 1px solid #d9def0;
+      background: #fff;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    button.primary{
+      background: #5b7cff;
+      color: #fff;
+      border-color: #4a69ff;
+    }
+    button:disabled{ opacity:.55; cursor:not-allowed; }
+
+    .status{
+      font-weight: 800;
+      color:#333;
+    }
+    .hint{
+      font-size: 13px;
+      color:#555;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel">
+      <h1>Vocabulary — Sort the words</h1>
+      <p>Drag the words into the correct box: <b>Adjectives</b> or <b>Nouns</b>. Then click <b>Check</b>.</p>
+
+      <div class="bank-title">
+        <div class="status">Word Bank</div>
+        <div class="pill">Remaining: <span id="remaining">0</span></div>
+      </div>
+
+      <div class="bank" id="bank" aria-label="Word bank drop area"></div>
+
+      <div style="height: 12px;"></div>
+
+      <div class="zones">
+        <div class="zone" id="zone-adj" data-zone="adjectives" aria-label="Adjectives box">
+          <h2>
+            Adjectives
+            <span class="count"><span id="adjCount">0</span> words</span>
+          </h2>
+          <div class="hint">Drop adjective words here.</div>
+          <div class="droparea" id="adjDropArea" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
+        </div>
+
+        <div class="zone" id="zone-noun" data-zone="nouns" aria-label="Nouns box">
+          <h2>
+            Nouns
+            <span class="count"><span id="nounCount">0</span> words</span>
+          </h2>
+          <div class="hint">Drop noun words here.</div>
+          <div class="droparea" id="nounDropArea" style="display:flex; flex-wrap:wrap; gap:10px;"></div>
+        </div>
+      </div>
+
+      <div style="height: 14px;"></div>
+
+      <div class="controls">
+        <button class="primary" id="checkBtn">Check</button>
+        <button id="resetBtn">Reset</button>
+        <button id="showBtn">Show answers</button>
+        <span class="status" id="scoreText" aria-live="polite"></span>
+      </div>
+
+      <p class="hint" style="margin-top:10px;">
+        After checking, click any word chip to show/hide its definition.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    // =========================
+    // 1) EDIT WORDS + DEFINITIONS HERE
+    // =========================
+    const words = [
+      { text: "festivals",   answer: "nouns",       def: "special public events with celebrations, music, food, etc." },
+      { text: "friendly",    answer: "adjectives",  def: "kind and pleasant; making you feel comfortable" },
+      { text: "food",        answer: "nouns",       def: "things people eat" },
+      { text: "tasty",       answer: "adjectives",  def: "having a good taste" },
+      { text: "inhabitants", answer: "nouns",       def: "people or animals who live in a place" },
+      { text: "lively",      answer: "adjectives",  def: "full of energy and activity" },
+      { text: "pretty",      answer: "adjectives",  def: "pleasant to look at; attractive" },
+      { text: "scenery",     answer: "nouns",       def: "the natural view of a place (mountains, sea, buildings, etc.)" },
+      { text: "spectacular", answer: "adjectives",  def: "very impressive and exciting to see" },
+      { text: "villages",    answer: "nouns",       def: "small towns in the countryside" }
+    ];
+    const SHUFFLE_ON_LOAD = true;
+
+    // =========================
+    // 2) APP LOGIC
+    // =========================
+    const bank = document.getElementById("bank");
+    const adjDropArea = document.getElementById("adjDropArea");
+    const nounDropArea = document.getElementById("nounDropArea");
+    const remainingEl = document.getElementById("remaining");
+    const adjCount = document.getElementById("adjCount");
+    const nounCount = document.getElementById("nounCount");
+    const scoreText = document.getElementById("scoreText");
+    const checkBtn = document.getElementById("checkBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const showBtn = document.getElementById("showBtn");
+
+    let checkedOnce = false;
+
+    function shuffle(array){
+      for (let i = array.length - 1; i > 0; i--){
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    function makeWordChip(item){
+      const el = document.createElement("div");
+      el.className = "word";
+      el.setAttribute("draggable", "true");
+      el.setAttribute("tabindex", "0");
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-label", `Word: ${item.text}`);
+      el.dataset.answer = item.answer;
+      el.dataset.word = item.text;
+      el.dataset.def = item.def || "";
+
+      const label = document.createElement("div");
+      label.textContent = item.text;
+
+      const def = document.createElement("div");
+      def.className = "def";
+      def.textContent = item.def || "(No definition added yet.)";
+
+      el.appendChild(label);
+      el.appendChild(def);
+
+      // Drag
+      el.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("application/x-word", JSON.stringify({
+          text: item.text,
+          answer: item.answer
+        }));
+        e.dataTransfer.setData("text/plain", item.text);
+        el.setAttribute("aria-grabbed", "true");
+        el.classList.remove("correct", "wrong");
+      });
+      el.addEventListener("dragend", () => el.setAttribute("aria-grabbed", "false"));
+
+      // Click to toggle definition AFTER checking
+      el.addEventListener("click", () => {
+        if (!checkedOnce) return;
+        el.classList.toggle("show-def");
+      });
+
+      // Keyboard: Enter/Space toggles definition after checking; otherwise cycles zones
+      el.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        if (checkedOnce) {
+          el.classList.toggle("show-def");
+          return;
+        }
+        // before check: quick cycle locations
+        const parent = el.parentElement;
+        if (parent === bank) adjDropArea.appendChild(el);
+        else if (parent === adjDropArea) nounDropArea.appendChild(el);
+        else bank.appendChild(el);
+        updateCounts();
+      });
+
+      return el;
+    }
+
+    function allowDrop(container){
+      container.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        container.classList.add("dragover");
+      });
+      container.addEventListener("dragleave", () => container.classList.remove("dragover"));
+      container.addEventListener("drop", (e) => {
+        e.preventDefault();
+        container.classList.remove("dragover");
+
+        let payload = e.dataTransfer.getData("application/x-word");
+        let wordText = "";
+        try { wordText = JSON.parse(payload).text; }
+        catch { wordText = e.dataTransfer.getData("text/plain"); }
+
+        const el = document.querySelector(`.word[data-word="${CSS.escape(wordText)}"]`);
+        if (!el) return;
+
+        if (container.id === "zone-adj") adjDropArea.appendChild(el);
+        else if (container.id === "zone-noun") nounDropArea.appendChild(el);
+        else bank.appendChild(el);
+
+        updateCounts();
+      });
+    }
+
+    function updateCounts(){
+      remainingEl.textContent = bank.querySelectorAll(".word").length.toString();
+      adjCount.textContent = adjDropArea.querySelectorAll(".word").length.toString();
+      nounCount.textContent = nounDropArea.querySelectorAll(".word").length.toString();
+    }
+
+    function clearMarks(){
+      document.querySelectorAll(".word").forEach(w => {
+        w.classList.remove("correct", "wrong", "show-def");
+      });
+      scoreText.textContent = "";
+    }
+
+    function revealDefinitionsAll(){
+      // After check: show definitions automatically for words in adj/noun zones (not bank)
+      const placed = [
+        ...adjDropArea.querySelectorAll(".word"),
+        ...nounDropArea.querySelectorAll(".word")
+      ];
+      placed.forEach(w => w.classList.add("show-def"));
+    }
+
+    function checkAnswers(){
+      checkedOnce = true;
+      document.querySelectorAll(".word").forEach(w => w.classList.remove("correct", "wrong"));
+
+      let correct = 0;
+      const totalWords = words.length;
+
+      adjDropArea.querySelectorAll(".word").forEach(w => {
+        if (w.dataset.answer === "adjectives") { w.classList.add("correct"); correct++; }
+        else w.classList.add("wrong");
+      });
+
+      nounDropArea.querySelectorAll(".word").forEach(w => {
+        if (w.dataset.answer === "nouns") { w.classList.add("correct"); correct++; }
+        else w.classList.add("wrong");
+      });
+
+      scoreText.textContent = `Score: ${correct}/${totalWords}. Click a word to hide/show its definition.`;
+      revealDefinitionsAll();
+    }
+
+    function reset(){
+      checkedOnce = false;
+      clearMarks();
+      const all = Array.from(document.querySelectorAll(".word"));
+      all.forEach(w => bank.appendChild(w));
+
+      if (SHUFFLE_ON_LOAD) {
+        const chips = Array.from(bank.querySelectorAll(".word"));
+        shuffle(chips).forEach(c => bank.appendChild(c));
+      }
+      updateCounts();
+    }
+
+    function showAnswers(){
+      checkedOnce = true;
+      clearMarks();
+
+      const chips = Array.from(document.querySelectorAll(".word"));
+      chips.forEach(w => {
+        if (w.dataset.answer === "adjectives") adjDropArea.appendChild(w);
+        else nounDropArea.appendChild(w);
+        w.classList.add("correct");
+        w.classList.add("show-def");
+      });
+
+      updateCounts();
+      scoreText.textContent = "Answers shown (with definitions).";
+    }
+
+    function init(){
+      bank.innerHTML = "";
+      adjDropArea.innerHTML = "";
+      nounDropArea.innerHTML = "";
+      scoreText.textContent = "";
+
+      const list = SHUFFLE_ON_LOAD ? shuffle([...words]) : [...words];
+      list.forEach(item => bank.appendChild(makeWordChip(item)));
+
+      allowDrop(document.getElementById("zone-adj"));
+      allowDrop(document.getElementById("zone-noun"));
+      allowDrop(bank);
+
+      updateCounts();
+    }
+
+    checkBtn.addEventListener("click", checkAnswers);
+    resetBtn.addEventListener("click", reset);
+    showBtn.addEventListener("click", showAnswers);
+
+    init();
+  </script>
+</body>
+</html>
